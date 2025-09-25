@@ -1,0 +1,198 @@
+---
+title: "Measures of Fertility"
+author: "Anjali Alex"
+date: "2025-07-22"
+output: html_document
+---
+
+### Introduction
+Fertility, defined as the actual reproductive performance of an individual, couple, or population, is a central concept in demography and population studies. It reflects the number of live births occurring in a population and is influenced by a complex interplay of biological, social, economic, cultural, and policy-related factors. Understanding fertility patterns is crucial not only for measuring population growth and change but also for assessing broader societal trends such as gender roles, family structure, economic development, and public health. Historically, fertility rates have varied widely across time and geography, with high fertility in pre-industrial societies gradually transitioning to lower levels in most developed countries due to modernization, urbanization, improved education, and the availability of contraception. The study of fertility transitions—how and why populations move from high to low fertility—offers valuable insights into human behavior, societal priorities, and future demographic challenges such as aging populations and labor force sustainability.
+
+### Objective 1
+With the given data, construct the following measures: <br>
+- Crude Birth Rate (CBR) <br>
+- Age Specific Fertility Rate (ASFR) <br>
+- General Fertility Rate (GFR) <br>
+- Total Fertility Rate (TFR) <br>
+- Gross Reproduction Rate (GRR) <br>
+
+```{r}
+# Input data
+age_groups <- c("15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49")
+female_pop <- c(84796, 70018, 72660, 75924, 75109, 71625, 66660)
+births <- c(2349, 14547, 16746, 10229, 5257, 1432, 93)
+
+# Total population (given)
+total_population <- 2285800
+
+# Total female reproductive-age population
+total_female_repro <- sum(female_pop)
+total_births <- sum(births)
+
+# 1. Crude Birth Rate (CBR)
+CBR <- (total_births / total_population) * 1000
+
+# 2. Age-Specific Fertility Rates (ASFR)
+ASFR <- (births / female_pop) * 1000
+
+# 3. General Fertility Rate (GFR)
+GFR <- (total_births / total_female_repro) * 1000
+
+# 4. Total Fertility Rate (TFR)
+TFR <- sum(ASFR) * 5 / 1000  # 5-year age groups
+
+# 5. Gross Reproduction Rate (GRR)
+prop_girls <- 105 / (100 + 105)
+GRR <- TFR * prop_girls
+
+# Display results
+results <- data.frame(
+  Measure = c("Crude Birth Rate (CBR)", "General Fertility Rate (GFR)", 
+              "Total Fertility Rate (TFR)", "Gross Reproduction Rate (GRR)"),
+  Value = round(c(CBR, GFR, TFR, GRR), 2)
+)
+
+asfr_df <- data.frame(Age_Group = age_groups, ASFR = round(ASFR, 2))
+
+print("Fertility Measures:")
+print(results)
+print("Age-Specific Fertility Rates (ASFR):")
+print(asfr_df)
+
+```
+
+
+### Objective 2
+Explore any database, select any data of your choice, and find out all the measures of fertility from the life table chosen. A clear explanation of the measures along with their limitations should be mentioned in the report.
+
+```{r}
+
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Load data
+births_file <- "D:\\MSTAT\\IV\\DVS\\numberofbirths_5yearagegrp_kuwait.xlsx"
+asfr_file <- "D:\\MSTAT\\IV\\DVS\\fertilityrates_5yearagegrp_kuwait.xlsx"
+
+births <- read_excel(births_file)
+asfr <- read_excel(asfr_file)
+
+# Select columns (15-49 age groups)
+age_groups <- c("15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49")
+births_clean <- births %>% select(Year, all_of(age_groups))
+asfr_clean <- asfr %>% select(Year, all_of(age_groups))
+
+# Reshape to long format
+births_long <- births_clean %>%
+  pivot_longer(-Year, names_to = "AgeGroup", values_to = "Births")
+
+asfr_long <- asfr_clean %>%
+  pivot_longer(-Year, names_to = "AgeGroup", values_to = "ASFR")
+
+# Merge data
+merged <- left_join(births_long, asfr_long, by = c("Year", "AgeGroup")) %>%
+  mutate(Interval = 5,
+         Women = (Births / ASFR) * 1000)
+
+# Calculate TFR
+TFR_df <- merged %>%
+  group_by(Year) %>%
+  summarise(TFR = sum(ASFR * Interval) / 1000)
+
+# Calculate GFR
+GFR_df <- merged %>%
+  group_by(Year) %>%
+  summarise(
+    TotalBirths = sum(Births),
+    TotalWomen = sum(Women),
+    GFR = (TotalBirths / TotalWomen) * 1000
+  )
+
+# Merge both
+fertility_summary <- left_join(TFR_df, GFR_df, by = "Year")
+
+# View summary table
+print(fertility_summary)
+
+# === Plot TFR trend ===
+ggplot(fertility_summary, aes(x = Year, y = TFR)) +
+  geom_line(color = "steelblue", size = 1) +
+  geom_point(color = "darkblue") +
+  labs(title = "Total Fertility Rate (TFR) in Kuwait",
+       x = "Year", y = "TFR (Children per Woman)") +
+  theme_minimal()
+
+```
+
+### Inference
+The Total Fertility Rate (TFR), which measures the average number of children a woman would have over her reproductive lifespan, was observed to be exceedingly high in Kuwait during the early 1950s. With values above 7 children per woman, these figures reflect a pre-demographic transition pattern characterized by large families and minimal fertility regulation. Over time, however, a strong downward trend is apparent. TFR gradually declined through the subsequent decades, eventually approaching or possibly falling below the replacement level of 2.1 in more recent years. This transition suggests significant socio-economic development in Kuwait, including improvements in female education, access to contraception, increased workforce participation, and delayed marriage and childbearing. Overall, the decline in TFR indicates a shift toward modern reproductive behavior and demographic maturity.
+
+
+```{r}
+# === Plot GFR trend ===
+ggplot(fertility_summary, aes(x = Year, y = GFR)) +
+  geom_line(color = "forestgreen", linewidth = 1) +
+  geom_point(color = "darkgreen") +
+  labs(title = "General Fertility Rate (GFR) in Kuwait",
+       x = "Year", y = "GFR (Births per 1,000 Women Aged 15–49)") +
+  theme_minimal()
+```
+
+### Inference
+The General Fertility Rate (GFR), defined as the number of live births per 1,000 women aged 15–49 in a given year, complements the trends observed in the TFR. In the 1950s, the GFR hovered around 240–250 births per 1,000 women—an exceptionally high level indicative of intense reproductive activity across the female population. Over the years, the GFR too followed a downward trajectory. This decline confirms a broad-based reduction in fertility behavior across all reproductive-age groups. Notably, the decrease in GFR reflects not only smaller family sizes but also changing social norms such as delayed motherhood, increased use of birth spacing methods, and a rising average age at first birth. These patterns are consistent with Kuwait’s socioeconomic modernization and shifts in gender roles.
+
+
+```{r}
+# === Combined Plot ===
+library(scales)
+
+ggplot(fertility_summary, aes(x = Year)) +
+  geom_line(aes(y = TFR, color = "TFR"), size = 1) +
+  geom_line(aes(y = GFR / 100, color = "GFR (/100)"), size = 1, linetype = "dashed") +
+  scale_y_continuous(sec.axis = sec_axis(~ . * 100, name = "GFR")) +
+  labs(title = "Fertility Trends in Kuwait",
+       x = "Year",
+       y = "TFR (Children per Woman)",
+       color = "Measure") +
+  scale_color_manual(values = c("TFR" = "steelblue", "GFR (/100)" = "forestgreen")) +
+  theme_minimal()
+```
+
+### Inference
+When TFR and GFR are examined together, a coherent narrative of fertility transition in Kuwait emerges. Both indicators demonstrate a consistent decline, supporting the conclusion that fertility levels have dropped substantially over time. At certain periods, GFR appears to decline more rapidly than TFR, which may reflect demographic shifts such as an aging reproductive population or declining fertility in younger age brackets. The alignment of both measures further validates the reliability of the data and the indicators used. Collectively, these patterns point toward a maturing population structure and reduced fertility intensity over time.
+
+### Demographic Implications
+The fertility patterns observed over the seven-decade span suggest that Kuwait has transitioned into the latter stages of the demographic transition model—likely Stage 3 or even Stage 4—where both birth and death rates are low. This has far-reaching policy implications. On one hand, reduced fertility can ease pressure on education, healthcare, and employment sectors. On the other, the nation may soon face the challenges of an aging population, requiring adjustments in pension systems, elder care, and labor force planning. Given Kuwait’s unique demographics—particularly the high proportion of expatriates—it is also important to note that these fertility trends may differ across citizen and non-citizen groups. Further disaggregation of the data could provide more targeted insights.
+
+### Limitations
+#### TFR
+TFR assumes a hypothetical cohort of women experiencing the current period fertility rates throughout their entire reproductive life. In Kuwait, where fertility behaviors can vary dramatically between citizens and expatriates, using a single TFR value for the whole population can be misleading. <br>
+
+Kuwait has a large non-citizen population, many of whom are migrant workers who may not reside long enough to complete their fertility within the country or may not be permitted to bring families. Hence, TFR may either underestimate or overestimate actual fertility if the numerator (births) and denominator (female population) do not match demographically. <br>
+
+#### GFR
+GFR uses the total number of births and women aged 15–49, regardless of actual fertility potential by age. This makes it sensitive to population structure (e.g., if more women are in older or younger age groups with different fertility propensities). <br>
+
+GFR may be distorted if the female population includes large numbers of non-fertile or non-reproducing women, such as older expatriate workers or single domestic workers. Since these women are unlikely to give birth but are included in the denominator, the GFR may artificially appear lower than actual fertility levels of Kuwaiti citizens or permanent residents. <br>
+
+#### ASFR
+ASFR gives a detailed breakdown of fertility by age, but it requires accurate population estimates by 5-year age groups, and consistent birth registration by maternal age. <br>
+
+Given the transient nature of much of Kuwait’s population, and potential underreporting of births among expatriates, the accuracy of ASFRs may be limited. Errors in age reporting, misclassification of nationality, or incomplete data collection could bias ASFR patterns—especially in age groups where expatriate women dominate. <br>
+
+#### Population Structure
+All measures assume a homogeneous population, but Kuwait has a bifurcated population structure with very different fertility behaviors among: <br>
+
+- Kuwaiti nationals (higher fertility, family-centered society) <br>
+
+- Non-Kuwaiti residents (lower fertility, labor migrants, limited family formation) <br>
+
+Using national-level indicators may obscure critical differences. For example, policies based on aggregate TFR might not address the unique reproductive health needs of expatriate women or the population replacement concerns among Kuwaitis.
+
+#### Period Measures
+TFR and GFR are period measures — they capture fertility in a given year or range, not over a woman’s actual life course. Because Kuwait is undergoing rapid socioeconomic and policy changes, period measures might reflect short-term fluctuations (e.g., due to policy shifts or economic crises) and may not be reliable predictors of long-term fertility intentions or behaviors.
+
+### Conclusion
+Fertility remains a powerful indicator of societal transformation and individual agency. The global shift from high to low fertility levels reflects changes in values, access to education, economic aspirations, and health care improvements, especially in reproductive health. While historically linked to survival and economic productivity, modern fertility decisions are increasingly shaped by personal choice, gender equity, and life planning. However, the persistence of low fertility in many developed countries poses significant policy challenges, including population aging, shrinking labor forces, and pressures on social welfare systems. Addressing these challenges requires an integrated approach that balances support for reproductive autonomy with policies that make family life more compatible with modern work and social expectations. In understanding fertility, we uncover not only how societies reproduce biologically, but how they evolve culturally and economically.

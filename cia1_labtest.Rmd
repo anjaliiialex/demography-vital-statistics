@@ -1,0 +1,82 @@
+---
+title: "CIA1 Lab Test"
+author: "Anjali Alex"
+date: "2025-07-17"
+output: html_document
+---
+### Objective
+1. Construct Life tables as given. <br>
+2. For the given dataset, fit the gompertz growth model and compare with other possible non-linear models. <br>
+
+
+
+### Procedure
+```{r}
+#install.packages("readr")
+library(readr)
+library(easynls)
+tumordata <- read.table("C:\\Users\\ANJALI\\Downloads\\tumor_spheroids_data.txt", header=TRUE)
+View(tumordata)
+```
+
+
+```{r}
+vol = exp(tumordata[,4])
+data <- cbind(tumordata[,3],vol)
+data = as.data.frame(data)
+names(data) = c("day","tumvol")
+View(data)
+```
+
+
+```{r}
+attach(data)
+nrow(data)
+plot(day,tumvol, xlab = "Days", ylab = "Actual Tumor Volume", main = "Day vs Tumor Volume Plot", pch = 16)
+```
+```{r}
+#remove outliers above 1200 in volume
+youtlier<- tumvol>1200
+newday <- day[!youtlier]
+newtumvol <- tumvol[!youtlier]
+outlier_rm <- cbind(newday,newtumvol)
+newdata <- as.data.frame(outlier_rm[1:50,])
+View(newdata)
+attach(newdata)
+plot(newday,newtumvol, xlab = "Days", ylab = "Actual Tumor Volume", main = "Day vs Tumor Volume Plot after Outlier Removal", pch = 16)
+```
+
+
+
+```{r}
+model1 = nlsfit(newdata, model = 6, start = c(a=200, b=0.01))
+model1
+nlsplot(newdata, model = 6, start = c(a=200, b=0.01), xlab = "Days", ylab = "Actual Tumor Volume", position = 2)
+```
+
+```{r}
+model2 = nlsfit(newdata, model = 7, start = c(a=200, b=2, c = 0.1))
+model2
+nlsplot(newdata, model = 7, start = c(a=200, b=2, c = 0.1), xlab = "Days", ylab = "Actual Tumor Volume", position = 2)
+```
+
+
+```{r}
+model3 = nlsfit(newdata, model = 10, start = c(a=200, b=2, c = 0.1))
+model3
+nlsplot(newdata, model = 10, start = c(a=200, b=2, c = 0.1), xlab = "Days", ylab = "Actual Tumor Volume", position = 2)
+```
+
+### Interpretation
+1. Conversion of log values of tumor volume has been done to obtain the actual volume values.
+2. Upon observing the first plot, we see that there are clear signs of outliers, which prevents us from doing further analysis. Hence it must be handled.
+3. The plot after handling of outliers looks and works better.
+4. At first, we fit an exponential model on the dataset, which results in an R squared value of 0.379. This showcases its poor fit in terms of modeling.
+5. Then we proceed to fit a logistic model which returns an R squared value of 0.9115. This is comparatively much better in terms of fit.
+6. After that, we proceed to fit a gompertz model which returns an R squared value of 0.902. This is comparatively much better than exponential but slightly less better than logistic model in terms of fit.
+7. Overall, Logistic model emerges as the best fit model for this dataset.
+
+
+
+
+

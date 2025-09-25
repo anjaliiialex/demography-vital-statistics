@@ -1,0 +1,235 @@
+---
+title: "Gompertz Mortality and Growth Curve Models"
+author: "Anjali Alex"
+date: "2025-07-08"
+output: html_document
+---
+
+### Introduction
+The goal of this study is to model the relationship between age and mortality rates (mx) using various mathematical models: Gompertz, Gompertz-Makeham, Linear, Exponential, and Logistic. These models help us understand aging patterns and forecast mortality, especially in demographic and actuarial studies.
+
+### Objective
+Explore online the availability of a dataset suitable for performing Gompertz mortality and growth curve models. Once obtained, perform the operations and write a detailed report on the data, the curves, and the interpretation of the result obtained.
+
+### Dataset Description
+The dataset used in this study, titled mltper_1x1.xlsx, is sourced from the Human Mortality Database (HMD) and contains age-specific mortality data for males in Sweden for the year 2020. It includes variables such as age, year, and mortality indicators like the central death rate (mx) and other standard life table functions. For the purpose of this analysis, we focused on the age range from 30 to 80, a span chosen to exclude the irregularities of infant and adolescent mortality while capturing the steady increase in adult mortality. The key variable of interest is mx, which serves as the dependent variable in fitting models such as Gompertz, Gompertz-Makeham, Linear, Exponential, and Logistic. This cleaned and age-restricted subset provides a stable and biologically meaningful basis for modeling mortality, making it suitable for assessing the fit and realism of various demographic curve models.
+
+### Procedure
+#### 1. Load the Data
+```{r}
+# Load required libraries
+library(readxl)
+
+# Load the Excel file 
+df <- read_excel("D:\\MSTAT\\IV\\DVS\\mltper_1x1.xlsx", col_names = FALSE)
+
+# Assign age and mx columns
+colnames(df)[3] <- "Age"
+colnames(df)[6] <- "mx"
+
+# Filter recent year (e.g., 2020) and working age range (30–80)
+df_clean <- subset(df, df$...1 == 2020 & Age >= 30 & Age <= 80)
+
+# Convert to numeric
+df_clean$Age <- as.numeric(df_clean$Age)
+df_clean$mx <- as.numeric(df_clean$mx)
+
+```
+The dataset (mltper_1x1.xlsx) provides age-specific mortality rates, and our analysis focuses on Swedish males in the year 2020, specifically within the age range of 30 to 80 years. This range is chosen to avoid irregularities associated with infant and adolescent mortality and to concentrate on adult and elderly aging patterns, where mortality trends are generally more stable and well-suited to classical mortality models like the Gompertz function. The data is cleaned to ensure that both age and mortality rate (mx) variables are numeric and positive, which is essential for accurate model fitting and interpretation.
+
+#### 2. Fit the Gompertz Model
+```{r}
+# Gompertz model: log(mx) = log(a) + b * age
+model <- lm(log(mx) ~ Age, data = df_clean)
+
+# Extract parameters
+log_a <- coef(model)[1]
+b <- coef(model)[2]
+a <- exp(log_a)
+doubling_time <- log(2) / b
+
+# Print
+cat("Gompertz Parameters:\n")
+cat("a =", a, "\n")
+cat("b =", b, "\n")
+cat("Mortality doubling time =", doubling_time, "years\n")
+
+```
+A good linear fit of log(mx) versus age supports the Gompertz law of mortality, indicating that the mortality rate increases exponentially with age. In this context, the Gompertz parameter b reflects the rate of aging—where a smaller value of b implies a slower increase in mortality with age, suggesting slower biological aging. Consequently, this also leads to a larger mortality doubling time, which indicates greater longevity and longer survival potential within the population studied.
+
+#### 3. Visualise the Fit
+```{r}
+# Plot observed log mortality rates
+plot(df_clean$Age, log(df_clean$mx), 
+     main = "Gompertz Fit - Swedish Male Mortality (2020)",
+     xlab = "Age", ylab = "log(mx)",
+     pch = 19, col = "darkred")
+
+# Add fitted line
+abline(model, col = "blue", lwd = 2)
+
+```
+The fitted line closely tracks the observed mortality points, reinforcing the idea of exponential aging as described by the Gompertz model. This alignment suggests that the model effectively captures the underlying mortality dynamics across most of the adult age range. However, slight deviations at very old ages—where the observed mortality may rise more slowly or plateau—could point to additional biological or demographic factors, such as the limits of human lifespan, cohort effects, or population heterogeneity in frailty, which are not fully captured by simple exponential models.
+
+#### 4. Fit the Gompertz-Makeham Model
+```{r}
+library(minpack.lm)  # for nlsLM()
+gompertz_makeham <- nlsLM(mx ~ c + a * exp(b * Age), data = df_clean,
+                          start = list(c = 0.0001, a = 0.00001, b = 0.1))
+summary(gompertz_makeham)
+
+```
+In the Gompertz-Makeham model, the parameter c represents age-independent (constant) mortality risk. When c is small, it suggests that mortality is primarily driven by age-dependent biological aging processes. Conversely, a larger c indicates that external or random risks—such as accidents, environmental hazards, or diseases—contribute significantly to overall mortality. The inclusion of this constant term makes the Makeham model especially useful in age ranges where non-aging-related causes are more prominent, often resulting in a better fit to observed data, particularly at younger adult ages.
+
+#### 5. Visualise the Fit between Gompertz vs Gompertz-Makeham
+```{r}
+# Load libraries
+library(readxl)
+library(minpack.lm)
+library(ggplot2)
+library(dplyr)
+
+# Load and clean data
+df <- read_excel("D:\\MSTAT\\IV\\DVS\\mltper_1x1.xlsx", col_names = FALSE)
+
+# Assign age and mx columns
+colnames(df)[3] <- "Age"
+colnames(df)[6] <- "mx"
+
+df_clean <- df %>%
+  filter(!is.na(mx), !is.na(Age)) %>%
+  filter(mx > 0, Age >= 30, Age <= 90)
+
+# Fit Gompertz model
+gompertz_model <- nlsLM(mx ~ a * exp(b * Age),
+                        data = df_clean,
+                        start = list(a = 0.00001, b = 0.1))
+
+# Fit Gompertz-Makeham model
+gompertz_makeham_model <- nlsLM(mx ~ c + a * exp(b * Age),
+                                data = df_clean,
+                                start = list(c = 0.0001, a = 0.00001, b = 0.1))
+
+# Generate predicted values
+df_plot <- df_clean %>%
+  mutate(
+    mx_gomp = predict(gompertz_model),
+    mx_makeham = predict(gompertz_makeham_model)
+  ) %>%
+  select(Age, mx_gomp, mx_makeham) %>%
+  distinct()
+
+# Plot only the model curves
+ggplot(df_plot, aes(x = Age)) +
+  geom_line(aes(y = mx_gomp, color = "Gompertz"), size = 1.2) +
+  geom_line(aes(y = mx_makeham, color = "Gompertz-Makeham"), size = 1.2, linetype = "dashed") +
+  scale_y_log10() +
+  labs(
+    title = "Fitted Mortality Curves: Gompertz vs Gompertz-Makeham",
+    x = "Age",
+    y = "Mortality Rate (log scale)",
+    color = "Model"
+  ) +
+  scale_color_manual(values = c("Gompertz" = "steelblue", "Gompertz-Makeham" = "firebrick")) +
+  theme_minimal(base_size = 14)
+
+```
+The Makeham curve lies above the Gompertz curve at younger ages due to the influence of the constant term c, which captures age-independent mortality risks. As age increases, the exponential age-related component becomes dominant, causing the Gompertz and Makeham curves to converge. This convergence reflects the growing influence of biological aging over time. Overall, the Gompertz-Makeham model tends to provide a better fit across a wider age spectrum, as it accounts for both constant and age-dependent mortality risks, making it especially suitable when modeling populations exposed to non-aging-related hazards in early adulthood.
+
+#### 6. Fit all three models - Linear, Exponential and Logistic models
+```{r}
+# Linear model
+linear_model <- lm(mx ~ Age, data = df_clean)
+
+# Exponential model
+exp_model <- nlsLM(mx ~ a * exp(b * Age),
+                   data = df_clean,
+                   start = list(a = 0.00001, b = 0.1))
+
+# Logistic model
+logistic_model <- nlsLM(mx ~ K / (1 + exp(-r * (Age - t0))),
+                        data = df_clean,
+                        start = list(K = 0.5, r = 0.1, t0 = 60))
+
+```
+- The Linear model assumes a constant rate of increase in mortality with age, which is often too simplistic for capturing real-world mortality patterns. It tends to underestimate mortality at younger ages and overestimate it at older ages, failing to account for the exponential nature of aging. <br>
+- The Exponential model closely resembles the Gompertz form and provides a better fit during midlife. However, it may overpredict mortality rates at very old ages, where real-world mortality often increases more slowly. <br>
+- The Logistic model extends the exponential form by incorporating a saturation or plateau effect, making it biologically more realistic for modeling late-life mortality, where aging-related death rates tend to level off. <br>
+- Inference: While the linear model is too simplistic and the exponential model fits midlife well but overshoots late mortality, the logistic model captures the deceleration of mortality at advanced ages more accurately, offering a better reflection of biological aging limits. <br>
+
+#### 7. Visualise the plots
+```{r}
+df_plot <- df_clean %>%
+  mutate(
+    mx_linear = predict(linear_model),
+    mx_exp = predict(exp_model),
+    mx_logistic = predict(logistic_model),
+    mx_gompertz = predict(gompertz_model)
+  )
+
+# Linear Model
+ggplot(df_plot, aes(x = Age)) +
+  geom_point(aes(y = mx), alpha = 0.4) +
+  geom_line(aes(y = mx_linear), color = "blue", size = 1.2) +
+  labs(title = "Linear Fit: Mortality vs Age", y = "Mortality Rate", x = "Age") +
+  theme_minimal()
+
+# Exponential Model
+ggplot(df_plot, aes(x = Age)) +
+  geom_point(aes(y = mx), alpha = 0.4) +
+  geom_line(aes(y = mx_exp), color = "darkgreen", size = 1.2) +
+  labs(title = "Exponential Fit: Mortality vs Age", y = "Mortality Rate", x = "Age") +
+  theme_minimal()
+
+# Logistic Model
+ggplot(df_plot, aes(x = Age)) +
+  geom_point(aes(y = mx), alpha = 0.4) +
+  geom_line(aes(y = mx_logistic), color = "darkred", size = 1.2) +
+  labs(title = "Logistic Fit: Mortality vs Age", y = "Mortality Rate", x = "Age") +
+  theme_minimal()
+
+```
+The linear model shows a clear underfit at both young and old ages, failing to capture the true shape of the mortality curve. The exponential model performs better by reflecting the rising trend in midlife mortality but still lacks the ability to model the plateau seen at advanced ages. In contrast, the logistic model fits best across the entire age spectrum, effectively capturing the deceleration in mortality increase at very old ages. This highlights that model fit improves as we incorporate more biological realism, with the logistic curve providing a more nuanced and accurate representation of human mortality dynamics.
+
+#### 8. Combined Plot for Comparison
+```{r}
+library(ggplot2)
+
+ggplot(df_plot, aes(x = Age)) +
+  geom_point(aes(y = mx), color = "grey60", alpha = 0.4) +
+  
+  # Add model lines
+  geom_line(aes(y = mx_linear, color = "Linear"), size = 1.1) +
+  geom_line(aes(y = mx_exp, color = "Exponential"), size = 1.1) +
+  geom_line(aes(y = mx_logistic, color = "Logistic"), size = 1.1) +
+  geom_line(aes(y = mx_gompertz, color = "Gompertz"), size = 1.1) +
+  
+  # Customize colors and labels
+  scale_color_manual(values = c(
+    "Linear" = "blue", 
+    "Exponential" = "darkgreen", 
+    "Logistic" = "darkred",
+    "Gompertz" = "purple"
+  )) +
+  
+  # Titles and axis labels
+  labs(
+    title = "Mortality Curve Comparison Across Models",
+    x = "Age",
+    y = "Mortality Rate (mx)",
+    color = "Model"
+  ) +
+  
+  theme_minimal(base_size = 14)
+
+```
+The comparison plot reveals that the Gompertz and exponential models closely overlap during middle age, particularly across the working-age population, indicating similar assumptions about the exponential rise in mortality. However, at advanced ages, the logistic model begins to diverge, capturing the biologically realistic slowing or plateau in mortality rates that the Gompertz and exponential models fail to represent. The linear model performs poorly across nearly all ages, unable to reflect the non-linear nature of mortality trends. Overall, this visual comparison highlights that while Gompertz and exponential models are suitable for midlife, the logistic model provides a more accurate fit at older ages, and the linear model lacks the complexity needed for meaningful mortality modeling.
+
+#### 9. Are the predictions too similar?
+```{r}
+summary(df_plot$mx_linear)
+summary(df_plot$mx_exp)
+summary(df_plot$mx_logistic)
+summary(df_plot$mx_gompertz)
+```
+The Gompertz and Gompertz-Makeham models are widely used in demography because they are biologically grounded and effectively capture the exponential increase in mortality with age. The Gompertz model emphasizes age-dependent mortality, while the Makeham extension incorporates a constant risk component, accounting for age-independent external hazards. These models are especially powerful for analyzing adult and midlife mortality. However, at extreme old ages, where the rate of increase in mortality slows down—a phenomenon observed in real populations—the logistic model provides a better fit by allowing for a plateau or deceleration. This makes it particularly useful for modeling late-life mortality where biological limits to aging come into play. Ultimately, selecting the appropriate model requires balancing statistical goodness-of-fit with biological interpretability. This study illustrates how different models not only fit data to varying degrees but also offer meaningful insights into human aging, highlighting the value of statistical modeling in understanding real-world demographic and health patterns.
